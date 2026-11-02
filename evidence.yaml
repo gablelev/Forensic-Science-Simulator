@@ -11,6 +11,17 @@ sources:
   - bone
   - other
 
+bloodtypes:
+  - A+
+  - A-
+  - B+
+  - B-
+  - O+
+  - O-
+  - AB+
+  - AB-
+
+
 #valid roles for dna profiles
 role: 
   - suspect

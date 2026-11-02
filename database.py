@@ -1,19 +1,31 @@
 import os
 import yaml
-from profiles import person_profile, dna_profile, case_profile, evidence
+from profiles import person_profile, dna_profile, case_profile, evidence, is_valid_uuid
+
+def load_database() -> dict:
+    #see if the database file already exists - if not, create database
+    if not os.path.exists("database.yaml"):
+        file = os.open("database.yaml", os.O_CREAT)
+        os.write(file, b"profiles: {}\ncases: {}\nevidence: {}\n")
+        os.close(file)
+    
+    #load database
+    with open("database.yaml", "r") as f:
+        database = yaml.safe_load(f)
+    
+    return database
 
 #return a person_profile from the database from their uuid
 #function built with intention to be used in the future for a GUI to search for profiles by uuid
-def get_profile_from_database_uuid(uuid: str) -> 'person_profile':
+def get_profile_from_database_uuid(uuid: str, database: dict = None) -> 'person_profile':
     if not isinstance(uuid, str):
         raise TypeError("UUID must be a string")
 
     if not is_valid_uuid(uuid):
         raise ValueError("Invalid UUID")
 
-    if os.path.exists("database.yaml"):
-        with open("database.yaml", "r") as f:
-            database = yaml.safe_load(f)
+    if database is None:
+        database = load_database()
         
     if uuid in database["profiles"]:
         person_data = database["profiles"][uuid]
@@ -21,9 +33,17 @@ def get_profile_from_database_uuid(uuid: str) -> 'person_profile':
         parents = person_data.get("parents", [])
         siblings = person_data.get("siblings", [])
         children = person_data.get("children", [])
+        #a person_profile includes a dna profile and its metadata
+        #construct the dna profile with its metadata to be stored in the person_profile
+        dna_profile_data = dna_profile(
+            dna=person_data["dna_profile"],
+            dna_profile_id=person_data["dna_profile_id"],
+            dna_source=person_data["dna_source"],
+            blood_type=person_data["dna_blood_type"]
+        )
         return person_profile(
             uid=uuid,
-            dna_profile=dna,
+            dna=dna_profile_data,
             name=person_data["name"],
             age=person_data["age"],
             sex=person_data["sex"],
@@ -35,14 +55,13 @@ def get_profile_from_database_uuid(uuid: str) -> 'person_profile':
 
 #return a list of person_profiles from the database that match/include a given name
 #function built with intention to be used in the future for a GUI to search for profiles by name
-def get_profile_from_database_name(name: str) -> list['person_profile']:
+def get_profile_from_database_name(name: str, database: dict = None) -> list['person_profile']:
     if not isinstance(name, str):
         raise TypeError("Name must be a string")
 
     profiles = []
-    if os.path.exists("database.yaml"):
-        with open("database.yaml", "r") as f:
-            database = yaml.safe_load(f)
+    if database is None:
+        database = load_database()
 
     for uuid, person_data in database["profiles"].items():
         if person_data["name"].lower() == name.lower() or person_data["name"].lower() == name.lower().replace(" ", ""):
@@ -50,9 +69,16 @@ def get_profile_from_database_name(name: str) -> list['person_profile']:
             parents = person_data.get("parents", [])
             siblings = person_data.get("siblings", [])
             children = person_data.get("children", [])
+            #each person profile includes dna profile metadata
+            dna_profile_data = dna_profile(
+                dna=person_data["dna_profile"],
+                dna_profile_id=person_data["dna_profile_id"],
+                dna_source=person_data["dna_source"],
+                blood_type=person_data["dna_blood_type"]
+            )
             profiles.append(person_profile(
                 uid=uuid,
-                dna_profile=dna,
+                dna=dna_profile_data,
                 name=person_data["name"],
                 age=person_data["age"],
                 sex=person_data["sex"],
@@ -62,6 +88,140 @@ def get_profile_from_database_name(name: str) -> list['person_profile']:
                 children=children
             ))
     return profiles
+
+def get_evidence_from_database(evidence_id: str, database: dict = None) -> 'evidence':
+    if not isinstance(evidence_id, str):
+        raise TypeError("Evidence ID must be a string")
+    
+    if not is_valid_uuid(evidence_id):
+        raise ValueError("Invalid Evidence ID")
+
+    if database is None:
+        database = load_database()
+
+    if evidence_id in database["evidence"]:
+        evidence_data = database["evidence"][evidence_id]
+        dna = dna_profile(evidence_data["dna_profile"])
+        return evidence(
+            dna = dna,
+            source = evidence_data["source"],
+            person_source = evidence_data["person_source"],
+            date_collected = evidence_data["date_collected"],
+            related_case_id = evidence_data["related_case_id"]
+        )
+
+#returns a list of person_profiles and evidence from a given case id
+def get_profile_list_from_case(case_id: str, database: dict = None) -> list['person_profile']:
+    if not isinstance(case_id, str):
+        raise TypeError("Case ID must be a string")
+    
+    if not is_valid_uuid(case_id):
+        raise ValueError("Invalid Case ID")
+
+    if database is None:
+        database = load_database()
+
+    profile_list = []
+    if case_id in database["cases"]:
+        case_data = database["cases"][case_id]
+        for profile_id in case_data["case_suspect_list"] + case_data["case_victim_list"]:
+            if profile_id in database["profiles"]:
+                person_data = database["profiles"][profile_id]
+                dna = dna_profile(person_data["dna_profile"])
+                parents = person_data.get("parents", [])
+                siblings = person_data.get("siblings", [])
+                children = person_data.get("children", [])
+                profile_list.append(person_profile(
+                    uid=profile_id,
+                    dna_profile=dna,
+                    name=person_data["name"],
+                    age=person_data["age"],
+                    sex=person_data["sex"],
+                    mother=person_data.get("mother"),
+                    father=person_data.get("father"),
+                    siblings=siblings,
+                    children=children
+                ))
+    return profile_list
+
+#returns a list of evidence from a given case id
+def get_evidence_list_from_case(case_id: str, database: dict = None) -> list['evidence']:
+    if not isinstance(case_id, str):
+        raise TypeError("Case ID must be a string")
+    
+    if not is_valid_uuid(case_id):
+        raise ValueError("Invalid Case ID, check that the case ID is a valid UUID format.")
+
+    if database is None:
+        database = load_database()
+
+    evidence_list = []
+    if case_id in database["cases"]:
+        case_data = database["cases"][case_id]
+        for evidence_id in case_data["case_evidence_list"]:
+            if evidence_id in database["evidence"]:
+                evidence_data = database["evidence"][evidence_id]
+                dna = dna_profile(evidence_data["dna_profile"])
+                evidence_list.append(evidence(
+                    dna = dna,
+                    source = evidence_data["source"],
+                    person_source = evidence_data["person_source"],
+                    date_collected = evidence_data["date_collected"],
+                    related_case_id = evidence_data["related_case_id"]
+                ))
+    return evidence_list
+
+def get_suspect_list_from_case(case_id: str, database: dict = None) -> list['person_profile']:
+    if not isinstance(case_id, str):
+        raise TypeError("Case ID must be a string")
+    
+    if not is_valid_uuid(case_id):
+        raise ValueError("Invalid Case ID, check that the case ID is a valid UUID format.")
+
+    if database is None:
+        database = load_database()
+
+    suspect_list = []
+    if case_id in database["cases"]:
+        case_data = database["cases"][case_id]
+        for suspect_id in case_data["case_suspect_list"]:
+            if suspect_id in database["profiles"]:
+                suspect_data = database["profiles"][suspect_id]
+                suspect_list.append(person_profile(
+                    person_id = suspect_data["person_id"],
+                    name = suspect_data["name"],
+                    age = suspect_data["age"],
+                    sex = suspect_data["sex"],
+                    mother = suspect_data.get("mother"),
+                    father = suspect_data.get("father"),
+                    dna_profile = dna_profile(suspect_data["dna_profile"])
+                ))
+    return suspect_list
+
+def get_victim_list_from_case(case_id: str, database: dict = None) -> list['person_profile']:
+    pass
+
+def get_case_info_from_database(case_id: str, database: dict = None) -> 'case_profile':
+    if not isinstance(case_id, str):
+        raise TypeError("Case ID must be a string")
+    
+    if not is_valid_uuid(case_id):
+        raise ValueError("Invalid Case ID, check that the case ID is a valid UUID format.")
+
+    if database is None:
+        database = load_database()
+
+    if case_id in database["cases"]:
+        case_data = database["cases"][case_id]
+        return case_profile(
+            case_id = case_id,
+            case_location = case_data["case_location"],
+            evidence_list = get_evidence_list_from_case(case_id),
+            suspect_list = case_data["case_suspect_list"],
+            victim_list = case_data["case_victim_list"]
+        )
+    else:
+        raise ValueError(f"Case ID '{case_id}' not found in database.")
 
 #uploads data to database - can accept person profiles, case profiles, or evidence as argument
 def upload(profile: person_profile or case_profile or evidence):
@@ -83,17 +243,37 @@ def upload(profile: person_profile or case_profile or evidence):
 
     #format data for cases section of database
     if isinstance(profile, case_profile):
-        pass
+        data = {
+            "case_location": profile.case_location,
+            "case_evidence_list": profile.evidence_list,
+            "case_suspect_list": profile.suspect_list,
+            "case_victim_list": profile.victim_list
+        }
+
+        existing_data['cases'][profile.case_id] = data
 
     #format data for evidence section of database
+    #an evidence contains a DNA profile, which is represented by its DNA profile id
     elif isinstance(profile, evidence):
-        pass
+        data = {
+            "dna_profile_id": profile.dna_profile_id,
+            "dna_profile": profile.dna_profile.dna,
+            "dna_source": profile.dna_source,
+            "person_source": profile.person_source,
+            "date_collected": profile.date_collected,
+            "related_case_id": profile.related_case_id
+        }
+
+        existing_data['evidence'][profile.evidence_id] = data
 
     #format data for person profile section of database
+    #a person profile contains personal information and DNA profile information
     elif isinstance(profile, person_profile):
         data = {
+            "dna_profile_id": profile.dna_profile.dna_profile_id,
             "dna_profile": profile.dna_profile.dna,
-            "dna_source": profile.dna_profile.source,
+            "dna_source": profile.dna_profile.dna_source,
+            "dna_blood_type": profile.dna_profile.blood_type,
             "name": profile.name,
             "age": profile.age,
             "sex": profile.sex,

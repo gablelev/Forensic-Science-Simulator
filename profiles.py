@@ -4,6 +4,7 @@ import yaml
 import os
 import re
 import warnings
+from datetime import datetime
 
 with open("loci.yaml", "r") as file:
     loci_data = yaml.safe_load(file)
@@ -35,6 +36,19 @@ def validate_age(age: str) -> int:
         raise ValueError("Age cannot be negative.")
     return age
 
+#used to validate a user inputted date for a case profile
+def validate_date(date: str) -> str:
+    if not isinstance(date, str):
+        raise TypeError("Date must be a string.")
+    #removing leading and trailing whitespace
+    date = date.strip()
+    try:
+        #check if date is in correct format (MM-DD-YYYY)
+        datetime.strptime(date, "%m-%d-%Y")
+    except ValueError:
+        raise ValueError("Date must be in the format MM-DD-YYYY.")
+    return date
+
 #checks validity of a uuid
 def is_valid_uuid(value: str) -> bool:
     if not isinstance(value, str):
@@ -51,14 +65,26 @@ def is_valid_uuid(value: str) -> bool:
 class dna_profile:
     #creates an empty profile with all loci set to None by default or initializes with a provided profile dictionary
     #with implementation of a gui, the initilization of a dna profile will only be done to make a blank profile
-    def __init__(self, dna = None, source: str = None):
+    def __init__(self, dna = None, dna_profile_id: str = None, dna_source: str = None, blood_type: str = None):
+        #id used to uniquely identify a DNA profile within another structure, such as a person profile or evidence profile
+        self.dna_profile_id = dna_profile_id if dna_profile_id is not None else str(uuid.uuid4())
         if dna is None:
             dna = {
                 locus: [None, None]
                 for locus in locus_names
             }
         self.dna = dna
-        self.source = source
+        self.dna_source = dna_source
+        if blood_type is not None and blood_type not in blood_types:
+            raise ValueError(f"Invalid blood type '{blood_type}.")
+        self.blood_type = blood_type
+
+    def set_dna_profile_id(self, dna_profile_id: str):
+        if not isinstance(dna_profile_id, str):
+            raise TypeError("DNA profile ID must be a string.")
+        if not is_valid_uuid(dna_profile_id):
+            raise ValueError("Invalid DNA profile ID - must be a valid UUID.")
+        self.dna_profile_id = dna_profile_id
         
     #returns the alleles for a given locus, or [None, None] if the locus is not present in the profile
     def get_locus_data(self, locus: str) -> list[int | None]:
@@ -95,7 +121,7 @@ class dna_profile:
         if source not in sources:
             raise ValueError(f"Invalid source '{source}'. Must be one of {sources}.")
         else:
-            self.source = source
+            self.dna_source = source
 
     #updates gender of the dna profile - overwrites the sex of the person profile if it is set
     def set_gender(self, chromosomes: list[str]):
@@ -109,16 +135,26 @@ class dna_profile:
             self.sex = "F"
         self.dna["Amelogenin"] = chromosomes
 
+    #updates blood type of the dna profile
+    def set_blood_type(self, blood_type: str):
+        if not isinstance(blood_type, str):
+            raise TypeError("Blood type must be a string.")
+        if blood_type not in blood_types:
+            raise ValueError(f"Invalid blood type '{blood_type}'. Must be one of {blood_types}.")
+        self.blood_type = blood_type
+
 #a piece of evidence, such as a blood sample, hair sample, or other biological material, that can be used to generate a DNA profile
 class evidence:
-    def __init__(self, dna: dna_profile = None, source: str = None, person_source: str = None, date_collected: str = None):
-        self.dna_profile = dna
+    def __init__(self, dna_profile_id: str = None, source: str = None, person_source: str = None, date_collected: str = None, related_case_id: str = None):
+        self.evidence_id = str(uuid.uuid4())
+        self.dna_profile_id = dna_profile_id
         if source is not None and source not in sources:
             raise ValueError(f"Invalid source '{source}'. Must be one of {sources}.")
         self.source = source
+        #person source is just the unique id, not a full person profile
         self.person_source = source
         self.date_collected = date_collected
-        self.evidence_id = str(uuid.uuid4())
+        self.related_case_id = related_case_id
 
     def set_dna_profile(self, dna: dna_profile):
         if not isinstance(dna, dna_profile):
@@ -321,15 +357,17 @@ class person_profile:
         print(f"Siblings: {self.siblings}")
         print(f"Children: {self.children}")
         print(f"DNA Profile Information:")
-        print(f"    Source: {self.dna_profile.source}")
+        print(f"    Source: {self.dna_profile.dna_source}")
         print("DNA Profile:")
         for locus, alleles in self.dna_profile.dna.items():
             print(f"    {locus}: {alleles}")
 
 #full profile of a case, including the case ID, list of evidence, list of suspects, and list of victims, along with related dna profiles and family relationships for each person
 class case_profile:
-    def __init__(self, case_id: str = None, evidence_list: list[str] = None, suspect_list: list[str] = None, victim_list: list[str] = None):
+    def __init__(self, case_id: str = None, case_date: str = None, case_location: str = None, evidence_list: list[str] = None, suspect_list: list[str] = None, victim_list: list[str] = None):
         self.case_id = case_id if case_id is not None else str(uuid.uuid4())
+        self.case_date = validate_date(case_date) if case_date is not None else None
+        self.case_location = case_location
         #suspect, victim, and evidence lists point to unique ids to avoid redundancy of data
         self.evidence_list = evidence_list if evidence_list is not None else []
         self.suspect_list = suspect_list if suspect_list is not None else []
@@ -370,6 +408,54 @@ class case_profile:
             self.evidence_list.append(ev)
         else:
             print(f"Evidence ID either does not exist in evidence profile or was given incorrectly.")
+
+    #remove a victim from the case profile
+    def remove_victim(self, victim: str or person_profile):
+        if not isinstance(victim, (str, person_profile)):
+            raise TypeError("Victim must either be a person profile or represented by a UUID string.")
+        #if given argument is a person_profile, strip the unique id
+        if isinstance(victim, person_profile):
+            victim = victim.uid
+        #check validity of unique id
+        if is_valid_uuid(victim):
+            if victim in self.victim_list:
+                self.victim_list.remove(victim)
+
+    #remove a suspect from the case profile
+    def remove_suspect(self, suspect: str or person_profile):
+        if not isinstance(suspect, (str, person_profile)):
+            raise TypeError("Suspect must either be a person profile or represented by a UUID string.")
+        #if given argument is a person_profile, strip the unique id
+        if isinstance(suspect, person_profile):
+            suspect = suspect.uid
+        #check validity of unique id
+        if is_valid_uuid(suspect):
+            if suspect in self.suspect_list:
+                self.suspect_list.remove(suspect)
+
+    #remove a piece of evidence from the case profile
+    def remove_evidence(self, ev: str or evidence):
+        if not isinstance(ev, (str, evidence)):
+            raise TypeError("Evidence must either be an evidence profile or represented by a UUID string.")
+        #if given argument is an evidence object, strip the unique id
+        if isinstance(ev, evidence):
+            ev = ev.evidence_id
+        #check validity of unique id
+        if is_valid_uuid(ev):
+            if ev in self.evidence_list:
+                self.evidence_list.remove(ev)
+
+    #set the location of the case - user input function, requires sanitation TODO
+    def set_case_location(self, location: str):
+        if not isinstance(location, str):
+            raise TypeError("Location must be a string.")
+        self.case_location = location
+
+    #set the date of the case
+    def set_case_date(self, date: str):
+        if not isinstance(date, str):
+            raise TypeError("Date must be a string.")
+        self.case_date = validate_date(date)
 
     def print_evidence_list(self):
         print(f"Evidence List:")

@@ -32,7 +32,7 @@ def random_dna_profile() -> dna_profile:
         source = random.choice([s for s in sources if s != exclude])
     else:
         source = random.choice(sources)
-    return dna_profile(profile, source=source)
+    return dna_profile(profile, dna_source=source)
 
 #generate a child profile based on the DNA profiles of two parent profiles
 def generate_child_profile(parent1: 'person_profile', parent2: 'person_profile') -> dna_profile:
