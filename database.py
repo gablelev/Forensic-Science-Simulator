@@ -89,6 +89,7 @@ def get_profile_from_database_name(name: str, database: dict = None) -> list['pe
             ))
     return profiles
 
+#returns an evidence object from the database given its ID
 def get_evidence_from_database(evidence_id: str, database: dict = None) -> 'evidence':
     if not isinstance(evidence_id, str):
         raise TypeError("Evidence ID must be a string")
@@ -110,7 +111,7 @@ def get_evidence_from_database(evidence_id: str, database: dict = None) -> 'evid
             related_case_id = evidence_data["related_case_id"]
         )
 
-#returns a list of person_profiles and evidence from a given case id
+#returns a list of all person_profiles (suspects and victims) from a given case id
 def get_profile_list_from_case(case_id: str, database: dict = None) -> list['person_profile']:
     if not isinstance(case_id, str):
         raise TypeError("Case ID must be a string")
@@ -144,7 +145,7 @@ def get_profile_list_from_case(case_id: str, database: dict = None) -> list['per
                 ))
     return profile_list
 
-#returns a list of evidence from a given case id
+#returns a list of evidence as evidence objects from a given case id
 def get_evidence_list_from_case(case_id: str, database: dict = None) -> list['evidence']:
     if not isinstance(case_id, str):
         raise TypeError("Case ID must be a string")
@@ -164,6 +165,7 @@ def get_evidence_list_from_case(case_id: str, database: dict = None) -> list['ev
                 dna = dna_profile(evidence_data["dna_profile"])
                 evidence_list.append(evidence(
                     dna = dna,
+                    dna_profile_id = dna.dna_profile_id,
                     source = evidence_data["source"],
                     person_source = evidence_data["person_source"],
                     date_collected = evidence_data["date_collected"],
@@ -171,6 +173,7 @@ def get_evidence_list_from_case(case_id: str, database: dict = None) -> list['ev
                 ))
     return evidence_list
 
+#returns a list of suspects person profiles from a case id
 def get_suspect_list_from_case(case_id: str, database: dict = None) -> list['person_profile']:
     if not isinstance(case_id, str):
         raise TypeError("Case ID must be a string")
@@ -188,19 +191,48 @@ def get_suspect_list_from_case(case_id: str, database: dict = None) -> list['per
             if suspect_id in database["profiles"]:
                 suspect_data = database["profiles"][suspect_id]
                 suspect_list.append(person_profile(
-                    person_id = suspect_data["person_id"],
+                    uid = suspect_id,
                     name = suspect_data["name"],
                     age = suspect_data["age"],
                     sex = suspect_data["sex"],
                     mother = suspect_data.get("mother"),
                     father = suspect_data.get("father"),
-                    dna_profile = dna_profile(suspect_data["dna_profile"])
+                    siblings = suspect_data.get("siblings"),
+                    children = suspect_data.get("children"),
+                    dna = dna_profile(suspect_data["dna_profile"])
                 ))
     return suspect_list
 
+#returns a list of victims person profiles from a case id
 def get_victim_list_from_case(case_id: str, database: dict = None) -> list['person_profile']:
-    pass
+    if not isinstance(case_id, str):
+        raise TypeError("Case ID must be a string")
+    
+    if not is_valid_uuid(case_id):
+        raise ValueError("Invalid Case ID, check that the case ID is a valid UUID format.")
 
+    if database is None:
+        database = load_database()
+
+    victim_list = []
+    if case_id in database["cases"]:
+        case_data = database["cases"][case_id]
+        for victim_id in case_data["case_victim_list"]:
+            if victim_id in database["profiles"]:
+                victim_data = database["profiles"][victim_id]
+                victim_list.append(person_profile(uid = victim_id,
+                    name = victim_data["name"],
+                    age = victim_data["age"],
+                    sex = victim_data["sex"],
+                    mother = victim_data.get("mother"),
+                    father = victim_data.get("father"),
+                    siblings = victim_data.get("siblings"),
+                    children = victim_data.get("children"),
+                    dna = dna_profile(victim_data["dna_profile"])
+                ))
+    return victim_list
+
+#returns general case information given a case ID
 def get_case_info_from_database(case_id: str, database: dict = None) -> 'case_profile':
     if not isinstance(case_id, str):
         raise TypeError("Case ID must be a string")
@@ -240,7 +272,7 @@ def upload(profile: person_profile or case_profile or evidence):
         existing_data['cases'] = {}
     if "evidence" not in existing_data:
         existing_data['evidence'] = {}
-
+    
     #format data for cases section of database
     if isinstance(profile, case_profile):
         data = {
@@ -258,7 +290,7 @@ def upload(profile: person_profile or case_profile or evidence):
         data = {
             "dna_profile_id": profile.dna_profile_id,
             "dna_profile": profile.dna_profile.dna,
-            "dna_source": profile.dna_source,
+            "dna_source": profile.source,
             "person_source": profile.person_source,
             "date_collected": profile.date_collected,
             "related_case_id": profile.related_case_id
@@ -289,6 +321,6 @@ def upload(profile: person_profile or case_profile or evidence):
     try:
         with open("database.yaml", "w") as file:
             yaml.safe_dump(existing_data, file, sort_keys=False)
-            print(f"Successfully uploaded {profile.name} to database.yaml.")
+            print(f"Successfully uploaded {type(profile).__name__} to database.yaml.")
     except Exception as e:
         print(f"Error writing to database.yaml: {e}")

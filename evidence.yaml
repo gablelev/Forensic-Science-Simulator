@@ -21,7 +21,6 @@ bloodtypes:
   - AB+
   - AB-
 
-
 #valid roles for dna profiles
 role: 
   - suspect

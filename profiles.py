@@ -13,6 +13,7 @@ locus_names = loci_data["locus_names"]
 with open("evidence.yaml", "r") as file:
     evidence_data = yaml.safe_load(file)
 sources = evidence_data["sources"]
+blood_types = evidence_data["bloodtypes"]
 
 def validate_name(name: str) -> str:
     if not isinstance(name, str):
@@ -76,7 +77,7 @@ class dna_profile:
         self.dna = dna
         self.dna_source = dna_source
         if blood_type is not None and blood_type not in blood_types:
-            raise ValueError(f"Invalid blood type '{blood_type}.")
+            raise ValueError(f"Invalid blood type '{blood_type}'.")
         self.blood_type = blood_type
 
     def set_dna_profile_id(self, dna_profile_id: str):
@@ -145,9 +146,10 @@ class dna_profile:
 
 #a piece of evidence, such as a blood sample, hair sample, or other biological material, that can be used to generate a DNA profile
 class evidence:
-    def __init__(self, dna_profile_id: str = None, source: str = None, person_source: str = None, date_collected: str = None, related_case_id: str = None):
+    def __init__(self, dna_profile_id: str = None, dna_profile: dna_profile = None, source: str = None, person_source: str = None, date_collected: str = None, related_case_id: str = None):
         self.evidence_id = str(uuid.uuid4())
         self.dna_profile_id = dna_profile_id
+        self.dna_profile = dna_profile
         if source is not None and source not in sources:
             raise ValueError(f"Invalid source '{source}'. Must be one of {sources}.")
         self.source = source
@@ -156,10 +158,12 @@ class evidence:
         self.date_collected = date_collected
         self.related_case_id = related_case_id
 
+    #sets a dna profile and updates the ID accordingly
     def set_dna_profile(self, dna: dna_profile):
         if not isinstance(dna, dna_profile):
             raise TypeError("Expected a dna_profile instance.")
         self.dna_profile = dna
+        self.dna_profile_id = dna.dna_profile_id
 
     #set the substance from which the evidence was collected
     def set_source(self, source: str):
@@ -179,6 +183,14 @@ class evidence:
     
     def set_date_collected(self, date: str):
         self.date_collected = date
+
+    def print_full_profile(self):
+        print(f"Evidence ID: {self.evidence_id}")
+        print(f"DNA Profile ID: {self.dna_profile_id}")
+        print(f"Source: {self.source}")
+        print(f"Person Source: {self.person_source}")
+        print(f"Date Collected: {self.date_collected}")
+        print(f"Related Case ID: {self.related_case_id}")
 
 #full profile of a person, including their dna profile and family relationships
 #relationships are stored as UIDs
@@ -373,77 +385,81 @@ class case_profile:
         self.suspect_list = suspect_list if suspect_list is not None else []
         self.victim_list = victim_list if victim_list is not None else []
 
-    def add_victim(self, victim: str or person_profile):
-        if not isinstance(victim, (str, person_profile)):
-            raise TypeError("Victim must be a string (UUID) or a person_profile instance.")
+    def add_victim(self, victim: person_profile):
+        if not isinstance(victim, person_profile):
+            raise TypeError("Victim must be a person_profile.")
         #if given argument is a person_profile, strip the unique id
-        if isinstance(victim, person_profile):
-            victim = victim.uid
+        #strip the unique id from the person_profile object
+        victim = victim.uid
         #check validity of unique id
         if is_valid_uuid(victim):
             self.victim_list.append(victim)
         else:
             print(f"Victim ID either does not exist in profile or was given incorrectly.")
 
-    def add_suspect(self, suspect: str or person_profile):
-        if not isinstance(suspect, (str, person_profile)):
-            raise TypeError("Suspect must be a string (UUID) or a person_profile instance.")
-        #if given argument is a person_profile, strip the unique id
-        if isinstance(suspect, person_profile):
-            suspect = suspect.uid
+    #add a suspect to a case
+    def add_suspect(self, suspect: person_profile):
+        if not isinstance(suspect, person_profile):
+            raise TypeError("Suspect must be a person_profile.")
+        #strip the unique id from the person_profile object
+        suspect = suspect.uid
         #check validity of unique id
         if is_valid_uuid(suspect):
             self.suspect_list.append(suspect)
         else:
             print(f"Suspect ID either does not exist in profile or was given incorrectly.")
 
-    def add_evidence(self, ev: str or evidence):
-        if not isinstance(ev, (str, evidence)):
-            raise TypeError("Evidence must be a string (UUID) or an evidence instance.")
-        #if given argument is an evidence object, strip the unique id
-        if isinstance(ev, evidence):
-            ev = ev.evidence_id
-        #check validity of unique id
-        if is_valid_uuid(ev):
-            self.evidence_list.append(ev)
+    #add evidence to a case
+    def add_evidence(self, ev: evidence):
+        from database import upload #temporary lazy import to avoid circular import issues
+        if not isinstance(ev, evidence):
+            raise TypeError("Evidence must be an evidence object.")
+        #strip the unique id from the evidence object
+        ev_id = ev.evidence_id
+        #check validity of unique id - if valid, add to the evidence list and update evidence object's related case variable
+        if is_valid_uuid(ev_id):
+            self.evidence_list.append(ev_id)
+            ev.related_case_id = self.case_id
+            #upload updated evidence object to the database
+            upload(ev)
         else:
             print(f"Evidence ID either does not exist in evidence profile or was given incorrectly.")
 
     #remove a victim from the case profile
-    def remove_victim(self, victim: str or person_profile):
-        if not isinstance(victim, (str, person_profile)):
-            raise TypeError("Victim must either be a person profile or represented by a UUID string.")
-        #if given argument is a person_profile, strip the unique id
-        if isinstance(victim, person_profile):
-            victim = victim.uid
+    def remove_victim(self, victim: person_profile):
+        if not isinstance(victim, person_profile):
+            raise TypeError("Victim must be a person profile.")
+        #strip the unique id from the person_profile object
+        victim = victim.uid
         #check validity of unique id
         if is_valid_uuid(victim):
             if victim in self.victim_list:
                 self.victim_list.remove(victim)
 
     #remove a suspect from the case profile
-    def remove_suspect(self, suspect: str or person_profile):
-        if not isinstance(suspect, (str, person_profile)):
-            raise TypeError("Suspect must either be a person profile or represented by a UUID string.")
-        #if given argument is a person_profile, strip the unique id
-        if isinstance(suspect, person_profile):
-            suspect = suspect.uid
+    def remove_suspect(self, suspect: person_profile):
+        if not isinstance(suspect, person_profile):
+            raise TypeError("Suspect must be a person profile.")
+        #strip the unique id from the person_profile object
+        suspect = suspect.uid
         #check validity of unique id
         if is_valid_uuid(suspect):
             if suspect in self.suspect_list:
                 self.suspect_list.remove(suspect)
 
     #remove a piece of evidence from the case profile
-    def remove_evidence(self, ev: str or evidence):
-        if not isinstance(ev, (str, evidence)):
-            raise TypeError("Evidence must either be an evidence profile or represented by a UUID string.")
-        #if given argument is an evidence object, strip the unique id
-        if isinstance(ev, evidence):
-            ev = ev.evidence_id
-        #check validity of unique id
+    def remove_evidence(self, ev: evidence):
+        if not isinstance(ev, evidence):
+            raise TypeError("Evidence must be an evidence object.")
+        #strip the unique id from the evidence object
+        ev = ev.evidence_id
+        #check validity of unique id - if valid, remove from the evidence list and update the evidence object's related case variable
         if is_valid_uuid(ev):
             if ev in self.evidence_list:
                 self.evidence_list.remove(ev)
+                ev.related_case_id = None
+                #upload updated evidence object to the database
+                upload(ev)
 
     #set the location of the case - user input function, requires sanitation TODO
     def set_case_location(self, location: str):
@@ -457,17 +473,20 @@ class case_profile:
             raise TypeError("Date must be a string.")
         self.case_date = validate_date(date)
 
+    #prints the evidence list of a case profile
+    #does not print whole evidence objects since only the IDs are stored in the case profile
     def print_evidence_list(self):
         print(f"Evidence List:")
+        index = 1
         if self.evidence_list:
-            for evidence in self.evidence_list:
-                print(f"    Evidence ID: {evidence.evidence_id}")
-                print(f"    Person Source: {evidence.person_source}")
-                print(f"    Source: {evidence.source}")
-                print(f"    Date Collected: {evidence.date_collected}")
+            for ev_id in self.evidence_list:
+                print(f"    Evidence {index} ID: {ev_id}")
+                index += 1
         else:
             print(f"    Empty")
 
+    #prints the list of suspects in the case profile
+    #does not print whole profiles since only the IDs are stored in the case profile
     def print_suspect_list(self):
         print(f"Suspect List:")
         index = 1
@@ -478,6 +497,8 @@ class case_profile:
         else:
             print(f"    Empty")
 
+    #prints the list of victims in the case profile
+    #does not print whole profiles since only the IDs are stored in the case profile
     def print_victim_list(self):
         print(f"Victim List:")
         index = 1
@@ -488,6 +509,7 @@ class case_profile:
         else:
             print(f"    Empty")
 
+    #prints full case profile including evidence, suspect, and victim lists
     def print_full_case_profile(self):
         print(f"Case ID: {self.case_id}")
         self.print_evidence_list()

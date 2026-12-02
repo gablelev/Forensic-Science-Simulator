@@ -8,6 +8,7 @@ with open("loci.yaml", "r") as file:
 with open("evidence.yaml", "r") as file:
     evidence_data = yaml.safe_load(file)
 sources = evidence_data["sources"]
+blood_types = evidence_data["bloodtypes"]
 
 #for testing purposes, generates a random profile with random alleles for each locus
 def random_dna_profile() -> dna_profile:
@@ -32,7 +33,11 @@ def random_dna_profile() -> dna_profile:
         source = random.choice([s for s in sources if s != exclude])
     else:
         source = random.choice(sources)
-    return dna_profile(profile, dna_source=source)
+
+    #randomly choose blood type - NOT DETERMINED BY DNA PROFILE
+    blood_type = random.choice(blood_types)
+
+    return dna_profile(profile, dna_source=source, blood_type=blood_type)
 
 #generate a child profile based on the DNA profiles of two parent profiles
 def generate_child_profile(parent1: 'person_profile', parent2: 'person_profile') -> dna_profile:
