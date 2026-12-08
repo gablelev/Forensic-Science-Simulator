@@ -93,19 +93,23 @@ class dna_profile:
             raise TypeError("Locus must be a string.")
         return self.dna.get(locus, [None, None])
 
-    def set_locus(self, locus: str, alleles: list[int | float | str]):
+    def set_locus(self, locus: str, alleles: list[int | float | str | type(None)]):
         if not isinstance(locus, str):
             raise TypeError("Locus must be a string.")
-        if not isinstance(alleles, list) or len(alleles) != 2 or not all(isinstance(a, (int, float, str)) for a in alleles):
+        if not isinstance(alleles, list) or len(alleles) != 2 or not all(isinstance(a, (int, float, str, type(None))) for a in alleles):
             raise TypeError("Alleles must be a list of two integers, floats, or strings.")
         if locus == "Amelogenin":
-            raise ValueError("Cannot edit Amelogenin locus using edit_locus method. Use edit_gender method instead.")
+            raise ValueError("Cannot edit Amelogenin locus using set_locus method. Use set_gender method instead.")
         
         if locus not in locus_names:
             raise KeyError(f"Locus '{locus}' is not a valid locus.")
 
         locus_info = loci_data["loci"][locus]
-        if locus in self.dna:
+        #check if alleles are none (only occurs in generating partial profiles)
+        if locus in self.dna and all(a is None for a in alleles):
+            self.dna[locus] = [None, None]
+        #check if alleles are valid for the given locus
+        elif locus in self.dna:
             sorted_alleles = sorted(alleles, key=float)
             allele1, allele2 = (str(allele) for allele in sorted_alleles)
             #organize alleles in descending order for consistency
@@ -143,6 +147,14 @@ class dna_profile:
         if blood_type not in blood_types:
             raise ValueError(f"Invalid blood type '{blood_type}'. Must be one of {blood_types}.")
         self.blood_type = blood_type
+
+    def print_full_profile(self):
+        print(f"DNA Profile ID: {self.dna_profile_id}")
+        print(f"Source: {self.dna_source}")
+        print(f"Blood Type: {self.blood_type}")
+        print("DNA Profile:")
+        for locus, alleles in self.dna.items():
+            print(f"    {locus}: {alleles}")
 
 #a piece of evidence, such as a blood sample, hair sample, or other biological material, that can be used to generate a DNA profile
 class evidence:

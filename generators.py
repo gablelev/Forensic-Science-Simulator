@@ -12,10 +12,24 @@ blood_types = evidence_data["bloodtypes"]
 
 #for testing purposes, generates a random profile with random alleles for each locus
 def random_dna_profile() -> dna_profile:
-    profile = {}
+    chromosomes = ["X", random.choice(["X", "Y"])]
+    #ensure a female profile does not have semen as a dna source
+    if chromosomes == ["X", "X"]:
+        exclude = "semen"
+        source = random.choice([s for s in sources if s != exclude])
+    else:
+        source = random.choice(sources)
+
+    #randomly choose blood type - NOT DETERMINED BY DNA PROFILE
+    blood_type = random.choice(blood_types)
+
+    #generate an empty dna profile with only Amelogenin locus present
+    profile = dna_profile(dna_source=source, blood_type=blood_type)
+    profile.set_gender(chromosomes)
+
     for locus, locus_data in loci_data["loci"].items():
         if locus == "Amelogenin":
-            profile[locus] = ["X", random.choice(["X", "Y"])]
+            continue
         else:
             #get the list of alleles and their frequencies for the current locus
             alleles = list(locus_data["alleles"].keys())
@@ -25,10 +39,15 @@ def random_dna_profile() -> dna_profile:
             #generate random profile for the current locus based on the allele frequencies
             allele1, allele2 = random.choices(alleles, weights=frequencies, k=2)
             #sort the alleles in ascending order for consistency
-            profile[locus] = sorted([allele1, allele2], key=float)
+            profile.set_locus(locus, sorted([allele1, allele2], key=float))
     
+    return profile
+
+def random_partial_dna_profile(missing_probability: float = 0.25) -> dna_profile:
+    #generally, sex can be determined regardless of how little dna is present
+    chromosomes = ["X", random.choice(["X", "Y"])]
     #ensure a female profile does not have semen as a dna source
-    if profile["Amelogenin"] == ["X", "X"]:
+    if chromosomes == ["X", "X"]:
         exclude = "semen"
         source = random.choice([s for s in sources if s != exclude])
     else:
@@ -37,7 +56,29 @@ def random_dna_profile() -> dna_profile:
     #randomly choose blood type - NOT DETERMINED BY DNA PROFILE
     blood_type = random.choice(blood_types)
 
-    return dna_profile(profile, dna_source=source, blood_type=blood_type)
+    #generate an empty dna profile with only Amelogenin locus present
+    profile = dna_profile(dna_source=source, blood_type=blood_type)
+    profile.set_gender(chromosomes)
+
+    for locus, locus_data in loci_data["loci"].items():
+        if locus == "Amelogenin":
+            continue
+        if random.random() < missing_probability:
+            #set the locus to missing if random number is less than the missing probability given by user
+            profile.set_locus(locus, [None, None])
+        else:
+            #get the list of alleles and their frequencies for the current locus
+            alleles = list(locus_data["alleles"].keys())
+            #get the frequencies of each allele at the current locus for weighted random selection
+            frequencies = [locus_data["alleles"][allele]["frequency"] for allele in alleles]
+
+            #generate random profile for the current locus based on the allele frequencies
+            allele1, allele2 = random.choices(alleles, weights=frequencies, k=2)
+            #sort the alleles in ascending order for consistency
+            profile.set_locus(locus, sorted([allele1, allele2], key=float))
+
+    return profile
+
 
 #generate a child profile based on the DNA profiles of two parent profiles
 def generate_child_profile(parent1: 'person_profile', parent2: 'person_profile') -> dna_profile:
@@ -65,10 +106,10 @@ def generate_child_profile(parent1: 'person_profile', parent2: 'person_profile')
     for locus, locus_data in loci_data["loci"].items():
         #random choice of gender
         if locus == "Amelogenin":
-            child_profile[locus] = ["X", random.choice(["X", "Y"])]
+            child_profile.set_locus("Amelogenin", ["X", random.choice(["X", "Y"])])
         # For other loci, inherit one allele from each parent
         else:
             child_alleles = [random.choice(parent1.dna_profile.get_locus_data(locus)), random.choice(parent2.dna_profile.get_locus_data(locus))]
             #sort the alleles in ascending order for consistency
-            child_profile[locus] = sorted(child_alleles, key=float)
+            child_profile.set_locus(locus, sorted(child_alleles, key=float))
     return dna_profile(child_profile)
