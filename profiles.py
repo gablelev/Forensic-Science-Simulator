@@ -80,6 +80,7 @@ class dna_profile:
             raise ValueError(f"Invalid blood type '{blood_type}'.")
         self.blood_type = blood_type
 
+    #sets the id of the specific dna profile
     def set_dna_profile_id(self, dna_profile_id: str):
         if not isinstance(dna_profile_id, str):
             raise TypeError("DNA profile ID must be a string.")
@@ -93,6 +94,7 @@ class dna_profile:
             raise TypeError("Locus must be a string.")
         return self.dna.get(locus, [None, None])
 
+    #sets the alleles for a given locus
     def set_locus(self, locus: str, alleles: list[int | float | str | type(None)]):
         if not isinstance(locus, str):
             raise TypeError("Locus must be a string.")
@@ -120,6 +122,7 @@ class dna_profile:
             #this should not happen
             raise ValueError(f"MAJOR PROFILE ERROR: Locus '{locus}' not found in the profile.")
 
+    #sets the type of source, from which the dna profile was extracted from
     def set_source(self, source: str):
         if not isinstance(source, str):
             raise TypeError("Source must be a string.")
@@ -158,8 +161,8 @@ class dna_profile:
 
 #a piece of evidence, such as a blood sample, hair sample, or other biological material, that can be used to generate a DNA profile
 class evidence:
-    def __init__(self, dna_profile_id: str = None, dna_profile: dna_profile = None, source: str = None, person_source: str = None, date_collected: str = None, related_case_id: str = None):
-        self.evidence_id = str(uuid.uuid4())
+    def __init__(self, evidence_id: str = None, dna_profile_id: str = None, dna_profile: dna_profile = None, source: str = None, person_source: str = None, date_collected: str = None, related_case_id: str = None):
+        self.evidence_id = evidence_id if evidence_id is not None else str(uuid.uuid4())
         self.dna_profile_id = dna_profile_id
         self.dna_profile = dna_profile
         if source is not None and source not in sources:
@@ -169,6 +172,22 @@ class evidence:
         self.person_source = source
         self.date_collected = date_collected
         self.related_case_id = related_case_id
+
+    #sets the id for a specific piece of evidence
+    def set_evidence_id(self, evidence_id: str):
+        if not isinstance(evidence_id, str):
+            raise TypeError("Evidence ID must be a string that represents a UUID.")
+        if not is_valid_uuid(evidence_id):
+            raise ValueError("Evidence ID must be a valid UUID.")
+        self.evidence_id = evidence_id
+
+    #sets the id of the dna profile extracted from the piece of evidence
+    def set_dna_profile_id(self, profile_id: str):
+        if not isinstance(profile_id, str):
+            raise TypeError("Profile ID must be a string that represents a UUID.")
+        if not is_valid_uuid(profile_id):
+            raise ValueError("Profile ID must be a valid UUID.")
+        self.dna_profile_id = profile_id
 
     #sets a dna profile and updates the ID accordingly
     def set_dna_profile(self, dna: dna_profile):
@@ -193,8 +212,17 @@ class evidence:
             raise ValueError(f"Invalid person source '{person_source}'. Must be a valid UUID.")
         self.person_source = person_source
     
+    #sets the date collected (not currently used)
     def set_date_collected(self, date: str):
         self.date_collected = date
+
+    #sets the id of the case to which the evidence belongs
+    def set_related_case_id(self, case_id: str):
+        if not isinstance(case_id, str):
+            raise TypeError("Case ID must be a string representing a UUID.")
+        if not is_valid_uuid(case_id):
+            raise ValueError(f"Invalid case ID '{case_id}'. Must be a valid UUID.")
+        self.related_case_id = case_id
 
     def print_full_profile(self):
         print(f"Evidence ID: {self.evidence_id}")
@@ -397,6 +425,13 @@ class case_profile:
         self.suspect_list = suspect_list if suspect_list is not None else []
         self.victim_list = victim_list if victim_list is not None else []
 
+    def set_case_id(self, case_id: str):
+        if not isinstance(case_id, str):
+            raise TypeError("Case ID must be a string representing a UUID.")
+        if not is_valid_uuid(case_id):
+            raise ValueError("Case ID is not a valid UUID.")
+        self.case_id = case_id
+
     def add_victim(self, victim: person_profile):
         if not isinstance(victim, person_profile):
             raise TypeError("Victim must be a person_profile.")
@@ -479,7 +514,7 @@ class case_profile:
             raise TypeError("Location must be a string.")
         self.case_location = location
 
-    #set the date of the case
+    #set the date of the case - requires enforcement of formatting TODO
     def set_case_date(self, date: str):
         if not isinstance(date, str):
             raise TypeError("Date must be a string.")
